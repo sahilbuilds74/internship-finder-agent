@@ -1,0 +1,230 @@
+{% extends "base.html" %}
+
+{% block title %}Command Center — Internship Finder{% endblock %}
+
+{% block content %}
+<section class="action-bar">
+  <div class="action-bar-copy">
+    <h1>Internship Command Center</h1>
+    <p class="subtitle">
+      Paid 1–3 Month Internships · AI/ML, Computer Vision, OpenCV, Python, Flask · Pune / Remote
+    </p>
+  </div>
+  <div class="action-bar-controls">
+    <span class="last-run-pill" id="last-scout-run">
+      <span class="dot"></span>
+      Last run:
+      <strong id="last-scout-time">
+        {{ stats.last_scout_run.finished_at if stats.last_scout_run else 'Not run yet' }}
+      </strong>
+    </span>
+    <button type="button" class="btn btn-primary btn-scout" id="run-scout-btn">
+      <span class="spinner" aria-hidden="true"></span>
+      <span class="btn-label">Run Scout Agent Now</span>
+    </button>
+  </div>
+</section>
+
+<section class="stats-grid" aria-label="Summary counters">
+  <div class="stat-card">
+    <span class="stat-label">Total Found</span>
+    <span class="stat-value" id="stat-total">{{ stats.total_found }}</span>
+    <span class="stat-hint">All discovered listings</span>
+  </div>
+  <div class="stat-card accent">
+    <span class="stat-label">High Match 80%+</span>
+    <span class="stat-value" id="stat-high-match">{{ stats.high_match }}</span>
+    <span class="stat-hint">Top fit for your criteria</span>
+  </div>
+  <div class="stat-card">
+    <span class="stat-label">Saved</span>
+    <span class="stat-value" id="stat-saved">{{ stats.saved }}</span>
+    <span class="stat-hint">Shortlisted for outreach</span>
+  </div>
+  <div class="stat-card success-tint">
+    <span class="stat-label">Applied</span>
+    <span class="stat-value" id="stat-applied">{{ stats.applied }}</span>
+    <span class="stat-hint">Applied &amp; interviewing</span>
+  </div>
+</section>
+
+<section class="filters-panel" aria-label="Smart filter controls">
+  <form id="filters-form" method="get" action="{{ url_for('index') }}">
+    <div class="search-row">
+      <div class="search-input-wrap">
+        <span class="search-icon" aria-hidden="true">⌕</span>
+        <input
+          type="search"
+          id="filter-q"
+          name="q"
+          value="{{ filters.q }}"
+          placeholder="Search role, company, or skill (e.g. OpenCV, Robotics, Flask)..."
+          autocomplete="off"
+        />
+      </div>
+      <div class="select-group">
+        <label class="sr-only" for="filter-status">Status</label>
+        <select id="filter-status" name="status" class="control-select" aria-label="Filter by status">
+          <option value="All" {% if filters.status == 'All' %}selected{% endif %}>Status: All</option>
+          {% for st in statuses %}
+          <option value="{{ st }}" {% if filters.status == st %}selected{% endif %}>{{ st }}</option>
+          {% endfor %}
+        </select>
+
+        <label class="sr-only" for="filter-min-score">Minimum match score</label>
+        <select id="filter-min-score" name="min_score" class="control-select" aria-label="Filter by minimum match score">
+          <option value="" {% if not filters.min_score %}selected{% endif %}>Match: Any</option>
+          <option value="70" {% if filters.min_score == '70' %}selected{% endif %}>Match: 70%+</option>
+          <option value="80" {% if filters.min_score == '80' %}selected{% endif %}>Match: 80%+</option>
+          <option value="90" {% if filters.min_score == '90' %}selected{% endif %}>Match: 90%+</option>
+        </select>
+
+        <button type="button" class="btn btn-ghost btn-reset" id="reset-filters-btn">Reset</button>
+      </div>
+    </div>
+
+    <div class="filter-rows">
+      <div class="filter-group">
+        <span class="filter-label">Location</span>
+        <input type="hidden" id="filter-location" name="location" value="{{ filters.location }}" />
+        <div class="chip-group" data-target="location">
+          {% for loc in locations %}
+          <button
+            type="button"
+            class="chip {% if filters.location | lower == loc | lower %}active{% endif %}"
+            data-value="{{ loc }}"
+          >{{ loc }}</button>
+          {% endfor %}
+        </div>
+      </div>
+
+      <div class="filter-group">
+        <span class="filter-label">Duration</span>
+        <input type="hidden" id="filter-duration" name="duration" value="{{ filters.duration }}" />
+        <div class="chip-group" data-target="duration">
+          <button type="button" class="chip {% if filters.duration != '1-3' %}active{% endif %}" data-value="any">Any</button>
+          <button type="button" class="chip {% if filters.duration == '1-3' %}active{% endif %}" data-value="1-3">1–3 Months</button>
+        </div>
+      </div>
+
+      <div class="filter-group">
+        <span class="filter-label">Compensation</span>
+        <input type="hidden" id="filter-paid-only" name="paid_only" value="{{ '1' if filters.paid_only in ['1', 'true', 'yes', 'paid'] else '' }}" />
+        <div class="chip-group" data-target="paid_only">
+          <button type="button" class="chip {% if filters.paid_only not in ['1', 'true', 'yes', 'paid'] %}active{% endif %}" data-value="">All</button>
+          <button type="button" class="chip {% if filters.paid_only in ['1', 'true', 'yes', 'paid'] %}active{% endif %}" data-value="1">Paid Only</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="filter-rows keyword-row">
+      <div class="filter-group filter-group-wide">
+        <span class="filter-label">Stack Keywords</span>
+        <input type="hidden" id="filter-keyword" name="keyword" value="{{ filters.keyword }}" />
+        <div class="chip-group" data-target="keyword">
+          <button
+            type="button"
+            class="chip {% if filters.keyword | lower == 'all' %}active{% endif %}"
+            data-value="All"
+          >All Skills</button>
+          {% for kw in keywords %}
+          <button
+            type="button"
+            class="chip {% if filters.keyword | lower == kw | lower %}active{% endif %}"
+            data-value="{{ kw }}"
+          >{{ kw }}</button>
+          {% endfor %}
+        </div>
+      </div>
+    </div>
+
+    <noscript>
+      <div style="margin-top: 0.75rem;">
+        <button type="submit" class="btn btn-primary">Apply Filters</button>
+      </div>
+    </noscript>
+  </form>
+</section>
+
+<section class="feed-section">
+  <div class="section-header">
+    <h2 id="feed-heading">
+      Showing <span id="visible-count">{{ internships | length }}</span> of
+      <span id="total-count">{{ stats.total_found }}</span> internships
+    </h2>
+    <span class="muted" id="feed-status-note">Sorted by highest match score</span>
+  </div>
+
+  <div class="cards-grid" id="cards-grid" data-statuses='{{ statuses | tojson }}'>
+    {% for item in internships %}
+    <article class="card" data-id="{{ item.id }}">
+      <div class="card-top">
+        <div class="card-heading">
+          <h3 class="card-title">{{ item.title }}</h3>
+          <p class="card-company">{{ item.company }}</p>
+        </div>
+        <div class="score-badge {% if item.match_score >= 80 %}score-high{% elif item.match_score >= 65 %}score-mid{% else %}score-low{% endif %}">
+          {{ item.match_score }}%
+        </div>
+      </div>
+
+      <div class="meta-row">
+        <span class="meta-chip">{{ item.location }}</span>
+        <span class="meta-chip">{{ item.duration }}</span>
+        <span class="meta-chip {% if item.is_paid %}meta-paid{% else %}meta-unpaid{% endif %}">
+          {{ item.stipend }}
+        </span>
+      </div>
+
+      <p class="card-desc">{{ item.description }}</p>
+
+      <div class="tags-row">
+        {% for skill in item.matched_skills %}
+        <span class="tag">{{ skill }}</span>
+        {% endfor %}
+        <span class="status-pill status-{{ item.status | lower }}" data-role="status-pill">{{ item.status }}</span>
+      </div>
+
+      <div class="card-foot">
+        <div class="card-source muted">
+          <span>{{ item.source }}</span>
+          {% if item.posted_date %}
+          <span>· {{ item.posted_date }}</span>
+          {% endif %}
+        </div>
+        <div class="card-actions">
+          <button
+            type="button"
+            class="btn btn-save {% if item.status == 'Saved' %}is-saved{% endif %}"
+            data-action="toggle-save"
+            data-id="{{ item.id }}"
+            data-status="{{ item.status }}"
+            title="Toggle Saved status"
+          >
+            {{ 'Saved' if item.status == 'Saved' else 'Save' }}
+          </button>
+          <select
+            class="status-select"
+            data-action="change-status"
+            data-id="{{ item.id }}"
+            aria-label="Update status for {{ item.title }}"
+          >
+            {% for st in statuses %}
+            <option value="{{ st }}" {% if item.status == st %}selected{% endif %}>{{ st }}</option>
+            {% endfor %}
+          </select>
+          <a class="btn btn-primary" href="{{ url_for('outreach', internship_id=item.id) }}">Draft Email</a>
+          <a class="btn btn-ghost" href="{{ item.apply_url }}" target="_blank" rel="noopener noreferrer">Open Link</a>
+        </div>
+      </div>
+    </article>
+    {% endfor %}
+  </div>
+
+  <div class="empty-state" id="empty-state" {% if internships %}hidden{% endif %}>
+    <h3>No internships match those filters</h3>
+    <p>Try widening Location, Duration, or Minimum Match Score.</p>
+    <button type="button" class="btn btn-primary" id="empty-reset-btn">Clear Filters</button>
+  </div>
+</section>
+{% endblock %}

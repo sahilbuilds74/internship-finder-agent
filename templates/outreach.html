@@ -1,0 +1,130 @@
+{% extends "base.html" %}
+
+{% block title %}Email Studio — {{ internship.company }}{% endblock %}
+
+{% block content %}
+<section class="action-bar">
+  <div class="action-bar-copy">
+    <h1>Email Studio</h1>
+    <p class="subtitle">
+      Side-by-side draft preview for <strong>{{ internship.title }}</strong> at {{ internship.company }}
+    </p>
+  </div>
+  <div class="action-bar-controls">
+    <span class="status-pill status-{{ internship.status | lower }}" id="outreach-status-pill">
+      {{ internship.status }}
+    </span>
+    <a class="btn btn-ghost" href="{{ url_for('index') }}">Back to Command Center</a>
+  </div>
+</section>
+
+{% if not mail_configured %}
+<div class="alert-banner alert-warn">
+  <strong>Gmail SMTP is not configured yet.</strong>
+  You can edit and save drafts now. To enable real sending, add <code>MAIL_USERNAME</code> and your 16-character
+  Google App Password (<code>MAIL_PASSWORD</code>) inside <code>.env</code>, then restart Flask and test in
+  <a class="link-inline" href="{{ url_for('settings_page') }}">Settings</a>.
+</div>
+{% else %}
+<div class="alert-banner alert-ok">
+  <strong>Gmail SMTP ready</strong> ({{ mail_username }}). Emails are only sent when you confirm and click
+  <strong>Send via Gmail</strong>.
+</div>
+{% endif %}
+
+<div class="two-col studio-grid">
+  <section class="panel">
+    <div class="section-header" style="margin-bottom: 0.7rem;">
+      <h2 class="panel-title" style="margin: 0;">Internship Summary</h2>
+      <div class="score-badge {% if internship.match_score >= 80 %}score-high{% elif internship.match_score >= 65 %}score-mid{% else %}score-low{% endif %}">
+        {{ internship.match_score }}%
+      </div>
+    </div>
+
+    <h3 style="margin: 0 0 0.15rem;">{{ internship.title }}</h3>
+    <p class="card-company" style="margin-bottom: 0.85rem;">{{ internship.company }}</p>
+
+    <div class="meta-row" style="margin-bottom: 0.9rem;">
+      <span class="meta-chip">{{ internship.location }}</span>
+      <span class="meta-chip">{{ internship.duration }}</span>
+      <span class="meta-chip {% if internship.is_paid %}meta-paid{% else %}meta-unpaid{% endif %}">
+        {{ internship.stipend }}
+      </span>
+    </div>
+
+    <p class="card-desc" style="margin-bottom: 0.95rem;">{{ internship.description }}</p>
+
+    <div class="tags-row" style="margin-bottom: 1rem;">
+      {% for skill in internship.matched_skills %}
+      <span class="tag">{{ skill }}</span>
+      {% endfor %}
+    </div>
+
+    <div class="draft-placeholder">
+      <p style="margin: 0 0 0.35rem;"><strong>Contact Email:</strong> {{ internship.contact_email or 'Not listed' }}</p>
+      <p style="margin: 0 0 0.35rem;"><strong>Source:</strong> {{ internship.source }} ({{ internship.posted_date or '—' }})</p>
+      <p style="margin: 0;">
+        <a class="link-inline" href="{{ internship.apply_url }}" target="_blank" rel="noopener noreferrer">
+          Open Original Listing ↗
+        </a>
+      </p>
+    </div>
+  </section>
+
+  <section class="panel">
+    <div class="section-header" style="margin-bottom: 0.75rem;">
+      <h2 class="panel-title" style="margin: 0;">Draft &amp; Send</h2>
+      <button type="button" class="btn btn-ghost btn-sm" id="regenerate-draft-btn" data-id="{{ internship.id }}">
+        Regenerate Draft
+      </button>
+    </div>
+
+    <form id="outreach-form" data-id="{{ internship.id }}">
+      <div class="field-group">
+        <label for="draft-recipient">Recipient Email</label>
+        <input
+          type="email"
+          id="draft-recipient"
+          value="{{ draft.recipient }}"
+          placeholder="hr@company.com (tip: test with your own inbox first!)"
+          required
+        />
+      </div>
+
+      <div class="field-group">
+        <label for="draft-subject">Subject</label>
+        <input type="text" id="draft-subject" value="{{ draft.subject }}" required />
+      </div>
+
+      <div class="field-group">
+        <label for="draft-body">Email Body</label>
+        <textarea id="draft-body" rows="11" required>{{ draft.body }}</textarea>
+      </div>
+
+      {% if resume_path %}
+      <label class="checkbox-row">
+        <input type="checkbox" id="attach-resume" />
+        <span>Attach configured resume (<code>{{ resume_path }}</code>)</span>
+      </label>
+      {% endif %}
+
+      <label class="checkbox-row confirm-box">
+        <input type="checkbox" id="confirm-send-check" />
+        <span>I have reviewed the recipient, subject, and body above and confirm sending manually.</span>
+      </label>
+
+      <div class="studio-actions">
+        <button type="button" class="btn btn-ghost" id="save-draft-btn">Save Draft</button>
+        <button
+          type="submit"
+          class="btn btn-primary"
+          id="send-email-btn"
+          {% if not mail_configured %}title="Configure .env Gmail credentials first"{% endif %}
+        >
+          Send via Gmail
+        </button>
+      </div>
+    </form>
+  </section>
+</div>
+{% endblock %}

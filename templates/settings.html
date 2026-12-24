@@ -1,0 +1,90 @@
+{% extends "base.html" %}
+
+{% block title %}Settings — Internship Finder{% endblock %}
+
+{% block content %}
+<section class="action-bar">
+  <div class="action-bar-copy">
+    <h1>Settings</h1>
+    <p class="subtitle">Manage target keywords, duration preferences, resume attachment path, and Gmail SMTP status.</p>
+  </div>
+  <div class="action-bar-controls">
+    <a class="btn btn-ghost" href="{{ url_for('sources_page') }}">Sources &amp; Logs</a>
+  </div>
+</section>
+
+<div class="two-col">
+  <section class="panel">
+    <h2 class="panel-title">Matching &amp; Outreach Preferences</h2>
+    <form id="settings-form">
+      <div class="field-group">
+        <label for="set-keywords">Target Keywords (comma-separated)</label>
+        <input type="text" id="set-keywords" value="{{ settings.target_keywords }}" required />
+      </div>
+
+      <div class="field-group">
+        <label for="set-locations">Target Locations (comma-separated)</label>
+        <input type="text" id="set-locations" value="{{ settings.target_locations }}" required />
+      </div>
+
+      <div class="field-pair">
+        <div class="field-group">
+          <label for="set-min-months">Min Duration (months)</label>
+          <input type="number" id="set-min-months" min="1" max="12" value="{{ settings.duration_min_months }}" required />
+        </div>
+        <div class="field-group">
+          <label for="set-max-months">Max Duration (months)</label>
+          <input type="number" id="set-max-months" min="1" max="24" value="{{ settings.duration_max_months }}" required />
+        </div>
+      </div>
+
+      <div class="field-group">
+        <label for="set-sender-name">Your Name (used in email drafts)</label>
+        <input type="text" id="set-sender-name" value="{{ settings.sender_name }}" placeholder="e.g. Aarav Kulkarni" />
+      </div>
+
+      <div class="field-group">
+        <label for="set-resume-path">Resume Attachment Path (optional local file)</label>
+        <input type="text" id="set-resume-path" value="{{ settings.resume_path }}" placeholder="e.g. D:\resumes\my_resume.pdf" />
+      </div>
+
+      <div class="studio-actions">
+        <button type="submit" class="btn btn-primary">Save Settings</button>
+      </div>
+    </form>
+  </section>
+
+  <section class="panel">
+    <h2 class="panel-title">Gmail SMTP Status (<code>.env</code>)</h2>
+    <p class="muted">
+      Credentials are read strictly from your local gitignored <code>.env</code> file and are never displayed here.
+    </p>
+
+    <div class="draft-placeholder" style="margin-bottom: 1rem;">
+      <p style="margin: 0 0 0.4rem;">
+        <strong>Status:</strong>
+        {% if mail_configured %}
+        <span class="status-pill status-applied">Configured</span>
+        {% else %}
+        <span class="status-pill status-interview">Not Configured</span>
+        {% endif %}
+      </p>
+      <p style="margin: 0 0 0.4rem;"><strong>Server:</strong> {{ mail_server }}:{{ mail_port }} (STARTTLS)</p>
+      <p style="margin: 0;"><strong>Username:</strong> {{ mail_username or 'Not set in .env' }}</p>
+    </div>
+
+    <div class="setup-steps">
+      <p><strong>Quick setup (~3 min):</strong></p>
+      <ol>
+        <li>Turn on <strong>2-Step Verification</strong> in your Google Account.</li>
+        <li>Generate a 16-character <strong>App Password</strong> for Mail.</li>
+        <li>Paste <code>MAIL_USERNAME</code> and <code>MAIL_PASSWORD</code> into <code>d:\internship-finder\.env</code>.</li>
+        <li>Restart Flask, then click <strong>Test Gmail Connection</strong> below.</li>
+      </ol>
+    </div>
+
+    <button type="button" class="btn btn-primary" id="test-mail-btn">Test Gmail Connection</button>
+    <p class="muted" id="test-mail-result" style="margin-top: 0.7rem;"></p>
+  </section>
+</div>
+{% endblock %}

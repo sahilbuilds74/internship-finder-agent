@@ -1,0 +1,141 @@
+{% extends "base.html" %}
+
+{% block title %}Sources &amp; Agent Logs — Internship Finder{% endblock %}
+
+{% block content %}
+<section class="action-bar">
+  <div class="action-bar-copy">
+    <h1>Sources &amp; Agent Logs</h1>
+    <p class="subtitle">
+      Configure free RSS feeds, public job board pages, or JSON APIs for Scout Agent &amp; inspect deduplication history.
+    </p>
+  </div>
+  <div class="action-bar-controls">
+    <button type="button" class="btn btn-ghost" id="rescore-btn">Re-score All Listings</button>
+    <button type="button" class="btn btn-primary btn-scout" id="run-scout-btn">
+      <span class="spinner" aria-hidden="true"></span>
+      <span class="btn-label">Run Scout Agent Now</span>
+    </button>
+  </div>
+</section>
+
+<section class="panel" style="margin-bottom: 1.25rem;">
+  <h2 class="panel-title">Add Discovery Source</h2>
+  <form id="add-source-form" class="source-form">
+    <input type="text" id="source-name" placeholder="Source name (e.g. Python Internships RSS)" required />
+    <select id="source-type" class="control-select" aria-label="Source type">
+      <option value="rss">RSS / Atom Feed</option>
+      <option value="search_api">Free JSON Search API</option>
+      <option value="webpage">Public Webpage</option>
+    </select>
+    <input type="url" id="source-url" placeholder="https://example.com/feed.xml" required />
+    <button type="submit" class="btn btn-primary">Add Source</button>
+  </form>
+</section>
+
+<section class="panel" style="margin-bottom: 1.25rem;">
+  <div class="section-header">
+    <h2>Configured Sources ({{ sources | length }})</h2>
+    <span class="muted">Active: <strong id="active-sources-count">{{ stats.active_sources }}</strong></span>
+  </div>
+
+  {% if sources %}
+  <div class="table-wrap" style="box-shadow: none;">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>Name</th>
+          <th>Type</th>
+          <th>URL</th>
+          <th>Last Run</th>
+          <th>Status</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody id="sources-tbody">
+        {% for src in sources %}
+        <tr data-source-id="{{ src.id }}">
+          <td><strong>{{ src.name }}</strong></td>
+          <td><span class="meta-chip">{{ src.source_type }}</span></td>
+          <td class="url-cell">
+            <a class="link-inline" href="{{ src.url }}" target="_blank" rel="noopener noreferrer">{{ src.url }}</a>
+          </td>
+          <td class="muted">{{ src.last_run_at or 'Never' }}</td>
+          <td>
+            <span class="status-pill {% if src.is_active %}status-applied{% else %}status-new{% endif %}" data-role="source-pill">
+              {{ 'Active' if src.is_active else 'Paused' }}
+            </span>
+          </td>
+          <td>
+            <div class="inline-actions">
+              <button
+                type="button"
+                class="btn btn-ghost btn-sm"
+                data-action="toggle-source"
+                data-id="{{ src.id }}"
+                data-active="{{ '1' if src.is_active else '0' }}"
+              >{{ 'Pause' if src.is_active else 'Enable' }}</button>
+              <button
+                type="button"
+                class="btn btn-danger-outline btn-sm"
+                data-action="delete-source"
+                data-id="{{ src.id }}"
+              >Delete</button>
+            </div>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="muted">No sources configured yet. Add one above to get started.</p>
+  {% endif %}
+</section>
+
+<section class="panel">
+  <div class="section-header">
+    <h2>Agent Run History ({{ runs | length }})</h2>
+    <span class="muted">Fetched vs. inserted vs. deduplicated</span>
+  </div>
+
+  {% if runs %}
+  <div class="table-wrap" style="box-shadow: none;">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>Agent</th>
+          <th>Source</th>
+          <th>Fetched</th>
+          <th>New</th>
+          <th>Duplicates</th>
+          <th>Status</th>
+          <th>Finished</th>
+          <th>Details</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for run in runs %}
+        <tr>
+          <td><strong>{{ run.agent_name }}</strong></td>
+          <td>{{ run.source_name or '—' }}</td>
+          <td>{{ run.fetched_count }}</td>
+          <td><strong>{{ run.inserted_count }}</strong></td>
+          <td>{{ run.deduplicated_count }}</td>
+          <td>
+            <span class="status-pill {% if run.status == 'success' %}status-applied{% elif run.status == 'partial' %}status-interview{% else %}status-rejected{% endif %}">
+              {{ run.status }}
+            </span>
+          </td>
+          <td class="muted">{{ run.finished_at or run.started_at }}</td>
+          <td class="muted">{{ run.message }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="muted">No runs recorded yet.</p>
+  {% endif %}
+</section>
+{% endblock %}

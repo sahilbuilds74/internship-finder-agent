@@ -1,0 +1,84 @@
+{% extends "base.html" %}
+
+{% block title %}Tracker — Internship Finder{% endblock %}
+
+{% block content %}
+<section class="action-bar">
+  <div class="action-bar-copy">
+    <h1>Application Tracker</h1>
+    <p class="subtitle">Manage saved, drafted, applied, interview, and rejected internships stored in SQLite.</p>
+  </div>
+  <div class="action-bar-controls">
+    <a class="btn btn-ghost" href="{{ url_for('index') }}">Back to Command Center</a>
+  </div>
+</section>
+
+<section class="tracker-pills" aria-label="Tracker status counts">
+  {% for label, count in status_counts.items() %}
+  <span class="tracker-pill">
+    <span class="status-pill status-{{ label | lower }}">{{ label }}</span>
+    <strong>{{ count }}</strong>
+  </span>
+  {% endfor %}
+</section>
+
+{% if internships %}
+<div class="table-wrap">
+  <table class="data-table">
+    <thead>
+      <tr>
+        <th>Role</th>
+        <th>Company</th>
+        <th>Location</th>
+        <th>Stipend</th>
+        <th>Match</th>
+        <th>Status</th>
+        <th>Contact</th>
+        <th>Follow-up</th>
+        <th>Notes</th>
+        <th>Action</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for item in internships %}
+      <tr data-id="{{ item.id }}">
+        <td><strong>{{ item.title }}</strong></td>
+        <td>{{ item.company }}</td>
+        <td>{{ item.location }}</td>
+        <td class="{% if item.is_paid %}paid-text{% else %}unpaid-text{% endif %}">{{ item.stipend }}</td>
+        <td>
+          <span class="score-inline {% if item.match_score >= 80 %}score-high{% elif item.match_score >= 65 %}score-mid{% else %}score-low{% endif %}">
+            {{ item.match_score }}%
+          </span>
+        </td>
+        <td>
+          <select
+            class="status-select"
+            data-action="change-status"
+            data-id="{{ item.id }}"
+            aria-label="Update status for {{ item.title }}"
+          >
+            {% for st in statuses %}
+            <option value="{{ st }}" {% if item.status == st %}selected{% endif %}>{{ st }}</option>
+            {% endfor %}
+          </select>
+        </td>
+        <td class="muted">{{ item.contact_email or '—' }}</td>
+        <td>{{ item.follow_up_date or '—' }}</td>
+        <td>{{ item.notes or '—' }}</td>
+        <td>
+          <a class="link-inline" href="{{ url_for('outreach', internship_id=item.id) }}">Outreach</a>
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% else %}
+<div class="empty-state">
+  <h3>No tracked internships yet</h3>
+  <p>Save an internship or update its status from the Command Center to track it here.</p>
+  <a class="btn btn-primary" href="{{ url_for('index') }}">Go to Command Center</a>
+</div>
+{% endif %}
+{% endblock %}

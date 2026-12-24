@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>{% block title %}Internship Finder Agent{% endblock %}</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}" />
+</head>
+<body>
+  <header class="navbar">
+    <div class="container navbar-inner">
+      <a class="brand" href="{{ url_for('index') }}">
+        <span class="brand-mark">IF</span>
+        <span class="brand-copy">
+          <strong>Internship Finder</strong>
+          <small>AI/ML · Pune &amp; Remote</small>
+        </span>
+      </a>
+      <nav class="nav-links" aria-label="Main navigation">
+        <a href="{{ url_for('index') }}" class="{% if request.endpoint == 'index' %}active{% endif %}">
+          Command Center
+        </a>
+        <a href="{{ url_for('tracker') }}" class="{% if request.endpoint == 'tracker' %}active{% endif %}">
+          Tracker
+        </a>
+        <a href="{{ url_for('sources_page') }}" class="{% if request.endpoint == 'sources_page' %}active{% endif %}">
+          Sources &amp; Logs
+        </a>
+        <a href="{{ url_for('settings_page') }}" class="{% if request.endpoint == 'settings_page' %}active{% endif %}">
+          Settings
+        </a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container page-content">
+    {% block content %}{% endblock %}
+  </main>
+
+  <footer class="footer">
+    <div class="container footer-inner">
+      <span>Internship Finder Agent — SQLite Command Center</span>
+      <span class="muted">3-Stage Pipeline: Scout · Matcher · Outreach</span>
+    </div>
+  </footer>
+
+  <div id="toast-container" class="toast-container" aria-live="polite" aria-atomic="true"></div>
+  <script src="{{ url_for('static', filename='app.js') }}"></script>
+</body>
+</html>
