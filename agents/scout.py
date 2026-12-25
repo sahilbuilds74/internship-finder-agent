@@ -31,7 +31,7 @@ from models import (
 )
 
 REQUEST_TIMEOUT = 10
-MAX_RESPONSE_BYTES = 2 * 1024 * 1024  # 2 MB cap per source
+MAX_RESPONSE_BYTES = 10 * 1024 * 1024  # 10 MB cap per source
 MAX_ITEMS_PER_SOURCE = 40
 USER_AGENT = "InternshipFinderAgent/1.0 (+local-personal-tracker)"
 
@@ -138,6 +138,15 @@ def _extract_stipend(raw_stipend: str | None, fallback_text: str) -> tuple[str, 
     if any(tok in lowered for tok in ("paid", "stipend", "₹", "inr", "$", "€", "£")):
         return source_text, None, True
     return source_text, None, False
+
+
+def is_internship_listing(raw: dict[str, Any]) -> bool:
+    """Keep Scout results focused on internships and comparable entry-level roles."""
+    combined = " ".join(
+        str(raw.get(key, "") or "")
+        for key in ("title", "description", "role", "position", "jobType")
+    ).lower()
+    return bool(re.search(r"\b(intern(?:ship|s)?|trainee|apprentice|co[- ]?op|graduate)\b", combined))
 
 
 def normalize_listing(raw: dict[str, Any], source: str) -> dict[str, Any]:
@@ -262,6 +271,33 @@ def parse_webpage_html(html_text: str, base_url: str, source_name: str) -> list[
     soup = BeautifulSoup(html_text, "html.parser")
     raw_items: list[dict[str, Any]] = []
 
+    internshala_cards = soup.select(".individual_internship")
+    if internshala_cards:
+        for card in internshala_cards:
+            link_el = card.select_one("a.job-title-href") or card.find("a", href=True)
+            if not link_el:
+                continue
+            title = link_el.get_text(" ", strip=True)
+            company_el = card.select_one(".company-name")
+            location_el = card.select_one(".location_names")
+            stipend_el = card.select_one(".stipend")
+            duration_el = card.select_one(".duration")
+            description_el = card.select_one(".internship-details")
+            raw_items.append(
+                {
+                    "title": title,
+                    "company": company_el.get_text(" ", strip=True) if company_el else source_name,
+                    "location": location_el.get_text(" ", strip=True) if location_el else "Pune",
+                    "stipend": stipend_el.get_text(" ", strip=True) if stipend_el else "",
+                    "duration": duration_el.get_text(" ", strip=True) if duration_el else "",
+                    "description": description_el.get_text(" ", strip=True) if description_el else card.get_text(" ", strip=True),
+                    "apply_url": urljoin(base_url, link_el["href"].strip()),
+                }
+            )
+            if len(raw_items) >= MAX_ITEMS_PER_SOURCE:
+                break
+        return raw_items
+
     # Try structured job card containers first
     containers = soup.select(
         "article, .job, .job-card, .internship, .listing, .posting, [data-job], [data-internship]"
@@ -325,12 +361,17 @@ def parse_search_api_json(payload: Any, source_name: str) -> list[dict[str, Any]
     for rec in records:
         if not isinstance(rec, dict):
             continue
-        title = rec.get("title") or rec.get("role") or rec.get("position") or ""
+        title = rec.get("title") or rec.get("jobTitle") or rec.get("role") or rec.get("position") or ""
         url = rec.get("url") or rec.get("apply_url") or rec.get("link") or ""
         if not title or not url:
             continue
 
-        raw_location = rec.get("candidate_required_location") or rec.get("location") or ""
+        raw_location = (
+            rec.get("candidate_required_location")
+            or rec.get("location")
+            or rec.get("jobGeo")
+            or ""
+        )
         if rec.get("remote") is True and not raw_location:
             raw_location = "Remote"
         elif rec.get("remote") is True and "remote" not in str(raw_location).lower():
@@ -338,18 +379,28 @@ def parse_search_api_json(payload: Any, source_name: str) -> list[dict[str, Any]
 
         tags = rec.get("tags") or []
         tags_text = " ".join(str(t) for t in tags) if isinstance(tags, list) else str(tags)
-        description = f"{rec.get('description', '')} {tags_text}".strip()
+        description = (
+            f"{rec.get('description', '')} "
+            f"{rec.get('jobExcerpt', '')} "
+            f"{rec.get('jobIndustry', '')} "
+            f"{tags_text}"
+        ).strip()
 
         raw_items.append(
             {
                 "title": title,
-                "company": rec.get("company_name") or rec.get("company") or source_name,
+                "company": rec.get("company_name") or rec.get("companyName") or rec.get("company") or source_name,
                 "location": raw_location,
                 "stipend": rec.get("salary") or rec.get("stipend") or "",
-                "duration": rec.get("duration") or rec.get("job_type") or "",
+                "duration": rec.get("duration") or rec.get("job_type") or rec.get("jobType") or "",
                 "description": description,
                 "apply_url": url,
-                "posted_date": rec.get("publication_date") or rec.get("created_at") or rec.get("posted_date"),
+                "posted_date": (
+                    rec.get("publication_date")
+                    or rec.get("created_at")
+                    or rec.get("pubDate")
+                    or rec.get("posted_date")
+                ),
             }
         )
         if len(raw_items) >= MAX_ITEMS_PER_SOURCE:
@@ -448,6 +499,9 @@ def run_scout(
             raw_items = source_fetcher(source)
             src_fetched = len(raw_items)
             for raw in raw_items:
+                if not is_internship_listing(raw):
+                    src_deduped += 1
+                    continue
                 normalized = normalize_listing(raw, source=src_name)
                 if not normalized["title"] or not normalized["apply_url"]:
                     src_deduped += 1

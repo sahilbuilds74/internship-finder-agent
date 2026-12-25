@@ -319,16 +319,28 @@ MOCK_INTERNSHIPS: list[dict[str, Any]] = [
 
 DEFAULT_SOURCES: list[dict[str, Any]] = [
     {
-        "name": "Remotive Python Remote API (Free)",
+        "name": "Remotive Internship Search API (Free)",
         "source_type": "search_api",
-        "url": "https://remotive.com/api/remote-jobs?search=python",
-        "is_active": 0,
+        "url": "https://remotive.com/api/remote-jobs?search=internship",
+        "is_active": 1,
     },
     {
-        "name": "Arbeitnow Public Job Board API (Free)",
+        "name": "Arbeitnow Internship & Job Board API (Free)",
         "source_type": "search_api",
         "url": "https://www.arbeitnow.com/api/job-board-api",
-        "is_active": 0,
+        "is_active": 1,
+    },
+    {
+        "name": "Jobicy Python Remote Jobs API (Free)",
+        "source_type": "search_api",
+        "url": "https://jobicy.com/api/v2/remote-jobs?count=50&tag=python",
+        "is_active": 1,
+    },
+    {
+        "name": "Internshala Python Internships in Pune",
+        "source_type": "webpage",
+        "url": "https://internshala.com/internships/python-internship-in-pune/",
+        "is_active": 1,
     },
 ]
 
@@ -821,18 +833,44 @@ def save_internship_draft(
 
 
 def seed_db(db_path: str | Path | None = None) -> int:
-    """Idempotently populate mock internships, default sources, and settings.
+    """Create default settings/sources and remove legacy mock seed listings.
 
-    Returns the number of new internship rows inserted.
+    Returns the number of new mock rows inserted (always 0 for live deployments).
     """
     init_db(db_path)
     inserted_count = 0
-    for entry in MOCK_INTERNSHIPS:
-        inserted, _ = upsert_internship(entry, db_path=db_path)
-        if inserted:
-            inserted_count += 1
 
     with get_connection(db_path) as conn:
+        conn.execute("DELETE FROM internships WHERE source = 'Mock Seed'")
+        conn.execute("DELETE FROM agent_runs WHERE source_name = 'Mock Seed'")
+        conn.execute(
+            """
+            DELETE FROM internships
+            WHERE source != 'Mock Seed'
+              AND lower(title) NOT LIKE '%intern%'
+              AND lower(title) NOT LIKE '%trainee%'
+              AND lower(title) NOT LIKE '%apprentice%'
+              AND lower(title) NOT LIKE '%co-op%'
+              AND lower(title) NOT LIKE '%coop%'
+              AND lower(title) NOT LIKE '%graduate%'
+            """
+        )
+        conn.execute(
+            """
+            UPDATE internships
+            SET source = 'Remotive Internship Search API (Free)'
+            WHERE source = 'Remotive Python Remote API (Free)'
+            """
+        )
+        conn.execute(
+            "DELETE FROM sources WHERE url IN (?, ?, ?, ?)",
+            (
+                "https://remotive.com/api/remote-jobs?search=python",
+                "https://remotive.com/api/remote-jobs?search=internship",
+                "https://www.arbeitnow.com/api/job-board-api",
+                "https://jobicy.com/api/v2/remote-jobs?count=50&tag=python",
+            ),
+        )
         for source in DEFAULT_SOURCES:
             conn.execute(
                 """
@@ -849,26 +887,4 @@ def seed_db(db_path: str | Path | None = None) -> int:
                 """,
                 (key, value),
             )
-        has_runs = conn.execute("SELECT COUNT(*) AS cnt FROM agent_runs").fetchone()["cnt"]
-        if has_runs == 0 and inserted_count > 0:
-            now_iso = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
-            conn.execute(
-                """
-                INSERT INTO agent_runs (
-                    agent_name, source_name, fetched_count, inserted_count,
-                    deduplicated_count, status, message, finished_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-                """,
-                (
-                    "scout",
-                    "Mock Seed",
-                    len(MOCK_INTERNSHIPS),
-                    inserted_count,
-                    len(MOCK_INTERNSHIPS) - inserted_count,
-                    "success",
-                    "Initial Step 1 mock seed loaded for local preview.",
-                    now_iso,
-                ),
-            )
-
     return inserted_count

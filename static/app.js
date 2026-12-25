@@ -418,6 +418,37 @@
     });
   }
 
+  function initLiveScout() {
+    if (window.location.pathname !== "/") return;
+    const cooldownKey = "internship-finder-last-auto-scout";
+    const lastRun = Number(window.localStorage.getItem(cooldownKey) || "0");
+    const now = Date.now();
+    if (now - lastRun < 30 * 60 * 1000) return;
+
+    window.localStorage.setItem(cooldownKey, String(now));
+    const statusNote = document.getElementById("feed-status-note");
+    if (statusNote) statusNote.textContent = "Finding live listings…";
+
+    fetch("/api/scout/run", {
+      method: "POST",
+      headers: { Accept: "application/json" },
+    })
+      .then(async (response) => {
+        const data = await response.json();
+        if (!response.ok || !data.ok) {
+          throw new Error(data.message || "Live source refresh failed.");
+        }
+        updateCounters(data.stats);
+        const form = document.getElementById("filters-form");
+        if (form) await fetchAndRender(form);
+        showToast(data.message || "Live listings refreshed.", data.status === "partial" ? "warn" : "success");
+      })
+      .catch((error) => {
+        if (statusNote) statusNote.textContent = "Could not refresh live listings";
+        showToast(error.message || "Failed to refresh live listings.", "error");
+      });
+  }
+
   function initSourcesPage() {
     const form = document.getElementById("add-source-form");
     if (form) {
@@ -714,6 +745,7 @@
     initFilters();
     initStatusDelegation();
     initScoutButton();
+    initLiveScout();
     initSourcesPage();
     initOutreachStudio();
     initSettingsPage();
