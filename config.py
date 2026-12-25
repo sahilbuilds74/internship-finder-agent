@@ -31,8 +31,9 @@ class Config:
 
     BASE_DIR = BASE_DIR
     SECRET_KEY = os.getenv("FLASK_SECRET_KEY", "dev-secret-key-change-me")
-    DEBUG = _as_bool(os.getenv("FLASK_DEBUG"), default=True)
+    DEBUG = _as_bool(os.getenv("FLASK_DEBUG"), default=False)
     DATABASE_PATH = _resolve_db_path(os.getenv("DATABASE_PATH"))
+    BROWSER_STORAGE = _as_bool(os.getenv("BROWSER_STORAGE"), default=False)
 
     # Gmail SMTP (Flask-Mail) — configured in Step 4
     MAIL_SERVER = os.getenv("MAIL_SERVER", "smtp.gmail.com")

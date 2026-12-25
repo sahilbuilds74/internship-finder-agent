@@ -4,8 +4,12 @@ from __future__ import annotations
 
 import json
 import sqlite3
+from pathlib import Path
+from uuid import uuid4
+from datetime import timedelta
+from threading import Lock
 
-from flask import Flask, abort, jsonify, render_template, request, url_for
+from flask import Flask, abort, g, jsonify, render_template, request, session, url_for
 from flask_mail import Mail
 
 from agents.matcher import rescore_all
@@ -79,20 +83,39 @@ def create_app(config_object: type[Config] = Config) -> Flask:
 
     mail = Mail(flask_app)
     db_path = flask_app.config["DATABASE_PATH"]
+    browser_storage = flask_app.config["BROWSER_STORAGE"]
+    init_lock = Lock()
+    flask_app.permanent_session_lifetime = timedelta(days=365)
     init_db(db_path)
     seed_db(db_path)
+
+    @flask_app.before_request
+    def select_database():
+        if request.endpoint == "static" or request.path == "/api/health":
+            return
+        if not browser_storage:
+            g.db_path = db_path
+            return
+        if "workspace_id" not in session:
+            session["workspace_id"] = uuid4().hex
+            session.permanent = True
+        path = Path(db_path).parent / "workspaces" / (session["workspace_id"] + ".db")
+        with init_lock:
+            if not path.exists():
+                seed_db(path)
+        g.db_path = str(path)
 
     @flask_app.route("/")
     def index() -> str:
         """Command Center homepage with live SQLite filters and quick actions."""
         filters = _extract_filters()
-        settings = get_settings(db_path=db_path)
+        settings = get_settings(db_path=g.db_path)
         keywords = _parse_json_list(
             settings.get("target_keywords"),
             flask_app.config["TARGET_KEYWORDS"],
         )
-        internships = get_internships(filters=filters, db_path=db_path)
-        stats = get_dashboard_stats(db_path=db_path)
+        internships = get_internships(filters=filters, db_path=g.db_path)
+        stats = get_dashboard_stats(db_path=g.db_path)
         return render_template(
             "index.html",
             internships=internships,
@@ -106,8 +129,8 @@ def create_app(config_object: type[Config] = Config) -> Flask:
     @flask_app.route("/tracker")
     def tracker() -> str:
         """Application tracker showing saved and active internships."""
-        tracked = get_internships(filters={"status": "tracked"}, db_path=db_path)
-        stats = get_dashboard_stats(db_path=db_path)
+        tracked = get_internships(filters={"status": "tracked"}, db_path=g.db_path)
+        stats = get_dashboard_stats(db_path=g.db_path)
         status_counts: dict[str, int] = {status: 0 for status in VALID_STATUSES if status != "New"}
         for item in tracked:
             if item["status"] in status_counts:
@@ -123,9 +146,9 @@ def create_app(config_object: type[Config] = Config) -> Flask:
     @flask_app.route("/sources")
     def sources_page() -> str:
         """Agent Logs & Sources management page."""
-        sources = get_sources(db_path=db_path)
-        runs = get_agent_runs(limit=30, db_path=db_path)
-        stats = get_dashboard_stats(db_path=db_path)
+        sources = get_sources(db_path=g.db_path)
+        runs = get_agent_runs(limit=30, db_path=g.db_path)
+        stats = get_dashboard_stats(db_path=g.db_path)
         return render_template(
             "sources.html",
             sources=sources,
@@ -136,11 +159,11 @@ def create_app(config_object: type[Config] = Config) -> Flask:
     @flask_app.route("/outreach/<int:internship_id>")
     def outreach(internship_id: int) -> str:
         """Email Studio — side-by-side preview, draft editor, and manual Gmail send."""
-        internship = get_internship_by_id(internship_id, db_path=db_path)
+        internship = get_internship_by_id(internship_id, db_path=g.db_path)
         if internship is None:
             abort(404)
 
-        settings = get_settings(db_path=db_path)
+        settings = get_settings(db_path=g.db_path)
         sender_name = settings.get("sender_name", "").strip() or "Your Name"
         resume_path = settings.get("resume_path", "").strip()
         generated = build_email_draft(internship, sender_name=sender_name)
@@ -168,7 +191,7 @@ def create_app(config_object: type[Config] = Config) -> Flask:
     @flask_app.route("/settings")
     def settings_page() -> str:
         """Settings page for target criteria, resume path, and Gmail connection check."""
-        settings = get_settings(db_path=db_path)
+        settings = get_settings(db_path=g.db_path)
         keywords = _parse_json_list(
             settings.get("target_keywords"),
             flask_app.config["TARGET_KEYWORDS"],
@@ -197,8 +220,8 @@ def create_app(config_object: type[Config] = Config) -> Flask:
     def api_internships():
         """JSON endpoint returning filtered internships and summary counters."""
         filters = _extract_filters()
-        internships = _enrich_for_api(get_internships(filters=filters, db_path=db_path))
-        stats = get_dashboard_stats(db_path=db_path)
+        internships = _enrich_for_api(get_internships(filters=filters, db_path=g.db_path))
+        stats = get_dashboard_stats(db_path=g.db_path)
         return jsonify(
             {
                 "stats": stats,
@@ -227,11 +250,11 @@ def create_app(config_object: type[Config] = Config) -> Flask:
                 400,
             )
 
-        updated = update_internship_status(internship_id, new_status, db_path=db_path)
+        updated = update_internship_status(internship_id, new_status, db_path=g.db_path)
         if not updated:
             return jsonify({"ok": False, "error": "Internship not found."}), 404
 
-        stats = get_dashboard_stats(db_path=db_path)
+        stats = get_dashboard_stats(db_path=g.db_path)
         return jsonify(
             {
                 "ok": True,
@@ -244,7 +267,7 @@ def create_app(config_object: type[Config] = Config) -> Flask:
     @flask_app.route("/api/outreach/<int:internship_id>/draft", methods=["POST"])
     def api_save_draft(internship_id: int):
         """Save an edited email draft to SQLite and mark status as Drafted."""
-        internship = get_internship_by_id(internship_id, db_path=db_path)
+        internship = get_internship_by_id(internship_id, db_path=g.db_path)
         if internship is None:
             return jsonify({"ok": False, "error": "Internship not found."}), 404
 
@@ -263,9 +286,9 @@ def create_app(config_object: type[Config] = Config) -> Flask:
             email_subject=subject,
             email_body=body,
             mark_status=next_status,
-            db_path=db_path,
+            db_path=g.db_path,
         )
-        updated = get_internship_by_id(internship_id, db_path=db_path)
+        updated = get_internship_by_id(internship_id, db_path=g.db_path)
         return jsonify(
             {
                 "ok": True,
@@ -277,10 +300,10 @@ def create_app(config_object: type[Config] = Config) -> Flask:
     @flask_app.route("/api/outreach/<int:internship_id>/regenerate", methods=["POST"])
     def api_regenerate_draft(internship_id: int):
         """Regenerate a tailored draft from internship details and sender name."""
-        internship = get_internship_by_id(internship_id, db_path=db_path)
+        internship = get_internship_by_id(internship_id, db_path=g.db_path)
         if internship is None:
             return jsonify({"ok": False, "error": "Internship not found."}), 404
-        settings = get_settings(db_path=db_path)
+        settings = get_settings(db_path=g.db_path)
         sender_name = settings.get("sender_name", "").strip() or "Your Name"
         draft = build_email_draft(internship, sender_name=sender_name)
         return jsonify({"ok": True, "draft": draft})
@@ -288,7 +311,7 @@ def create_app(config_object: type[Config] = Config) -> Flask:
     @flask_app.route("/api/outreach/<int:internship_id>/send", methods=["POST"])
     def api_send_email(internship_id: int):
         """Send an email via Gmail SMTP only after explicit manual confirmation."""
-        internship = get_internship_by_id(internship_id, db_path=db_path)
+        internship = get_internship_by_id(internship_id, db_path=g.db_path)
         if internship is None:
             return jsonify({"ok": False, "error": "Internship not found."}), 404
 
@@ -304,7 +327,7 @@ def create_app(config_object: type[Config] = Config) -> Flask:
 
         attachment_path = None
         if attach_resume:
-            settings = get_settings(db_path=db_path)
+            settings = get_settings(db_path=g.db_path)
             attachment_path = settings.get("resume_path", "").strip() or None
 
         result = send_application_email(
@@ -324,7 +347,7 @@ def create_app(config_object: type[Config] = Config) -> Flask:
                 email_subject=subject,
                 email_body=body,
                 mark_status="Applied",
-                db_path=db_path,
+                db_path=g.db_path,
             )
             log_agent_run(
                 agent_name="outreach",
@@ -334,7 +357,7 @@ def create_app(config_object: type[Config] = Config) -> Flask:
                 deduplicated_count=0,
                 status="success",
                 message=f"Sent email to {recipient} ({subject[:80]})",
-                db_path=db_path,
+                db_path=g.db_path,
             )
             return jsonify({**result, "new_status": "Applied"})
 
@@ -346,8 +369,8 @@ def create_app(config_object: type[Config] = Config) -> Flask:
     @flask_app.route("/api/scout/run", methods=["POST"])
     def api_run_scout():
         """Run Scout -> Normalize -> Matcher -> Dedup -> SQLite pipeline."""
-        result = run_scout(db_path=db_path)
-        stats = get_dashboard_stats(db_path=db_path)
+        result = run_scout(db_path=g.db_path)
+        stats = get_dashboard_stats(db_path=g.db_path)
         is_ok = result.get("status") in ("success", "partial")
         return jsonify(
             {
@@ -365,15 +388,15 @@ def create_app(config_object: type[Config] = Config) -> Flask:
     @flask_app.route("/api/matcher/rescore", methods=["POST"])
     def api_rescore():
         """Re-score every listing in SQLite using the Matcher agent."""
-        result = rescore_all(db_path=db_path)
-        stats = get_dashboard_stats(db_path=db_path)
+        result = rescore_all(db_path=g.db_path)
+        stats = get_dashboard_stats(db_path=g.db_path)
         return jsonify({**result, "stats": stats})
 
     @flask_app.route("/api/sources", methods=["GET", "POST"])
     def api_sources():
         """List or add discovery sources."""
         if request.method == "GET":
-            return jsonify({"sources": get_sources(db_path=db_path)})
+            return jsonify({"sources": get_sources(db_path=g.db_path)})
 
         payload = request.get_json(silent=True)
         if not isinstance(payload, dict):
@@ -392,13 +415,13 @@ def create_app(config_object: type[Config] = Config) -> Flask:
             return jsonify({"ok": False, "error": "Please enter a valid public http:// or https:// URL."}), 400
 
         try:
-            source_id = add_source(name, source_type, url, is_active=is_active, db_path=db_path)
+            source_id = add_source(name, source_type, url, is_active=is_active, db_path=g.db_path)
         except sqlite3.IntegrityError:
             return jsonify({"ok": False, "error": "A source with that URL already exists."}), 409
         except ValueError as exc:
             return jsonify({"ok": False, "error": str(exc)}), 400
 
-        return jsonify({"ok": True, "id": source_id, "sources": get_sources(db_path=db_path)}), 201
+        return jsonify({"ok": True, "id": source_id, "sources": get_sources(db_path=g.db_path)}), 201
 
     @flask_app.route("/api/sources/<int:source_id>/toggle", methods=["POST"])
     def api_toggle_source(source_id: int):
@@ -407,7 +430,7 @@ def create_app(config_object: type[Config] = Config) -> Flask:
         if not isinstance(payload, dict) or "is_active" not in payload:
             return jsonify({"ok": False, "error": "Expected JSON body with 'is_active'."}), 400
         is_active = bool(payload["is_active"])
-        updated = toggle_source(source_id, is_active=is_active, db_path=db_path)
+        updated = toggle_source(source_id, is_active=is_active, db_path=g.db_path)
         if not updated:
             return jsonify({"ok": False, "error": "Source not found."}), 404
         return jsonify({"ok": True, "id": source_id, "is_active": is_active})
@@ -415,7 +438,7 @@ def create_app(config_object: type[Config] = Config) -> Flask:
     @flask_app.route("/api/sources/<int:source_id>", methods=["DELETE"])
     def api_delete_source(source_id: int):
         """Delete a configured discovery source."""
-        deleted = delete_source(source_id, db_path=db_path)
+        deleted = delete_source(source_id, db_path=g.db_path)
         if not deleted:
             return jsonify({"ok": False, "error": "Source not found."}), 404
         return jsonify({"ok": True, "id": source_id})
@@ -451,7 +474,7 @@ def create_app(config_object: type[Config] = Config) -> Flask:
                 "sender_name": str(payload.get("sender_name", "")).strip(),
                 "resume_path": str(payload.get("resume_path", "")).strip(),
             },
-            db_path=db_path,
+            db_path=g.db_path,
         )
         return jsonify({"ok": True, "message": "Settings saved. Use Re-score on /sources to refresh match scores."})
 

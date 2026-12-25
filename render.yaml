@@ -1,14 +1,21 @@
 services:
   - type: web
-    name: internship-finder-agent
+    name: internship-finder
     runtime: python
+    plan: starter
     buildCommand: pip install -r requirements.txt
-    startCommand: gunicorn app:app --bind 0.0.0.0:$PORT --workers 2 --timeout 30
+    startCommand: gunicorn app:app --bind 0.0.0.0:$PORT --workers 1 --threads 4 --timeout 120
     healthCheckPath: /api/health
+    disk:
+      name: internship-data
+      mountPath: /var/data
+      sizeGB: 1
     envVars:
       - key: FLASK_DEBUG
-        value: false
+        value: "false"
       - key: FLASK_SECRET_KEY
         generateValue: true
       - key: DATABASE_PATH
-        value: internships.db
+        value: /var/data/internships.db
+      - key: BROWSER_STORAGE
+        value: "true"
