@@ -11,6 +11,31 @@ A Flask dashboard for finding internships, comparing matches and tracking applic
 - Editable outreach drafts and optional Gmail integration
 - Browser dashboard with automatic source refresh
 
+## Demo
+
+[Watch the dashboard walkthrough](docs/demo.mp4)
+
+### Command Center
+
+![Internship dashboard and filters](docs/screenshots/dashboard.png)
+
+### Listing cards
+
+![Internship listing cards and match scores](docs/screenshots/listing-cards.png)
+
+### Application Tracker
+
+![Application tracker](docs/screenshots/application-tracker.png)
+
+### Sources and activity
+
+![Configured discovery sources](docs/screenshots/sources.png)
+
+![Scout run history](docs/screenshots/run-history.png)
+
+### Settings
+
+![Matching preferences and optional mail settings](docs/screenshots/settings.png)
 ## Technology
 
 Python, Flask, SQLite, HTML, CSS and JavaScript. Waitress is used for local production-style serving and Gunicorn for the optional hosted configuration.
