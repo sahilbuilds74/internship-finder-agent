@@ -13,7 +13,7 @@ A Flask dashboard for finding internships, comparing matches and tracking applic
 
 ## Demo
 
-[Watch the dashboard walkthrough](docs/demo.mp4)
+[Download the dashboard walkthrough (MP4)](https://raw.githubusercontent.com/sahilbuilds74/internship-finder-agent/main/docs/demo.mp4)
 
 ### Command Center
 
